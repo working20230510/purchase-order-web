@@ -16,6 +16,9 @@
     unmatchedRows: [],
     localBackups: [],
     cloudBackups: [],
+    cloudAllEntries: [],
+    currentCloudFolder: null,
+    cloudAutoLoaded: false,
     selectedLocalBakId: null,
     selectedCloudBakName: null
   };
@@ -52,6 +55,9 @@
       pill.textContent = '☁️ ' + cfg.repo + ' (' + cfg.branch + ')';
       pill.className = 'pill ok';
       if (sumEl) sumEl.textContent = '当前 GitHub 云端：' + cfg.repo + ' / ' + cfg.folder + '（分支 ' + cfg.branch + '）';
+      if ($('bakCloudFolderBox') && state.currentCloudFolder === null) {
+        $('bakCloudFolderBox').value = cfg.folder || 'db_backups';
+      }
     } else {
       pill.textContent = '☁️ 未配置 GitHub 云端';
       pill.className = 'pill';
@@ -1207,6 +1213,8 @@
 
       btnSave.addEventListener('click', function () {
         PomCloud.saveConfig(collect());
+        state.currentCloudFolder = null;
+        state.cloudAutoLoaded = false;
         updateCloudStatusUI();
         closeModal();
         setStatus('GitHub 云端设置已保存');
@@ -1386,17 +1394,46 @@
     });
   }
 
+  function updateDateFilterOptions(selectEl, dates) {
+    var prev = selectEl.value;
+    selectEl.innerHTML = '';
+    var optAll = document.createElement('option');
+    optAll.value = '';
+    optAll.textContent = '全部日期 (' + dates.length + ' 天)';
+    selectEl.appendChild(optAll);
+    dates.forEach(function (d) {
+      var opt = document.createElement('option');
+      opt.value = d;
+      opt.textContent = d;
+      if (d === prev) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  }
+
   function refreshLocalBackupTable() {
     PomDb.listLocalBackups().then(function (list) {
-      state.localBackups = list;
-      $('bakLocalCountLabel').textContent = list.length + ' 个浏览器快照（双击可直接恢复）';
+      var dateSet = {};
+      list.forEach(function (it) {
+        var dk = String(it.displayTime || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) dateSet[dk] = true;
+      });
+      var dates = Object.keys(dateSet).sort().reverse();
+      var filterEl = $('bakLocalDateFilter');
+      if (filterEl) updateDateFilterOptions(filterEl, dates);
+      var selectedDate = filterEl ? filterEl.value : '';
+      var filtered = selectedDate
+        ? list.filter(function (it) { return String(it.displayTime || '').indexOf(selectedDate) === 0; })
+        : list;
+
+      state.localBackups = filtered;
+      $('bakLocalCountLabel').textContent = filtered.length + ' 个浏览器快照（双击可直接恢复）';
       renderGrid($('bakLocalTable'), [
         { key: 'index', label: '#', cls: 'center', width: 36 },
         { key: 'displayTime', label: '时间', width: 140 },
         { key: 'name', label: '快照名', width: 200 },
         { key: 'poCount', label: '采购单', cls: 'num', width: 65 },
         { key: 'sizeDisplay', label: '大小', cls: 'num', width: 75 }
-      ], list, {
+      ], filtered, {
         emptyText: '暂无浏览器快照',
         isSelected: function (r) { return r.id === state.selectedLocalBakId; },
         onRowSelect: function (r) { state.selectedLocalBakId = r.id; },
@@ -1406,16 +1443,29 @@
   }
 
   function renderCloudBackupTable() {
+    var filterEl = $('bakCloudDateFilter');
+    var selectedDate = filterEl ? filterEl.value : '';
+    var filtered = (state.cloudAllEntries || []).filter(function (it) {
+      if (it.isDir) return true;
+      if (!selectedDate) return true;
+      return it.dateKey === selectedDate;
+    });
+    state.cloudBackups = filtered;
+
     renderGrid($('bakCloudTable'), [
       { key: 'index', label: '#', cls: 'center', width: 36 },
-      { key: 'displayTime', label: '时间', width: 140 },
-      { key: 'name', label: '文件名', width: 210 },
+      { key: 'displayTime', label: '备份日期与时间', width: 145 },
+      { key: 'name', label: '文件名 / 子目录', width: 210 },
       { key: 'sizeDisplay', label: '大小', cls: 'num', width: 75 }
-    ], state.cloudBackups, {
-      emptyText: '请点击「🔄 拉取云端列表」',
+    ], filtered, {
+      emptyText: '该目录下暂无匹配日期的备份，可切换目录或点击「读取备份目录」',
       isSelected: function (r) { return r.name === state.selectedCloudBakName; },
       onRowSelect: function (r) { state.selectedCloudBakName = r.name; },
-      onRowDblClick: restoreCloudBackupItem
+      onRowDblClick: function (item) {
+        if (!item) return;
+        if (item.isDir) loadCloudList(item.remoteId);
+        else restoreCloudBackupItem(item);
+      }
     });
   }
 
@@ -1429,29 +1479,57 @@
     }).catch(function (e) { alert('恢复失败：' + e.message); });
   }
 
-  function loadCloudList() {
+  function loadCloudList(folderOverride) {
     var cfg = PomCloud.loadConfig();
     if (!PomCloud.isConfigured(cfg)) {
-      openCloudConfigModal(loadCloudList);
+      openCloudConfigModal(function () { loadCloudList(); });
       return;
     }
-    $('bakCloudStatusText').textContent = '正在拉取 GitHub 云端备份列表...';
+    var box = $('bakCloudFolderBox');
+    var targetFolder;
+    if (folderOverride !== undefined && folderOverride !== null) {
+      targetFolder = String(folderOverride).replace(/^\/+|\/+$/g, '');
+      if (box) box.value = targetFolder;
+    } else if (box && state.currentCloudFolder !== null) {
+      targetFolder = box.value.trim().replace(/^\/+|\/+$/g, '');
+    } else {
+      targetFolder = String(cfg.folder || 'db_backups').replace(/^\/+|\/+$/g, '');
+      if (box) box.value = targetFolder;
+    }
+    state.currentCloudFolder = targetFolder;
+    state.cloudAutoLoaded = true;
+
+    $('bakCloudStatusText').textContent = '正在读取远端目录「/' + targetFolder + '」...';
     $('btnCloudRefresh').disabled = true;
-    PomCloud.listBackups(cfg).then(function (list) {
-      state.cloudBackups = list;
-      state.selectedCloudBakName = list.length ? list[0].name : null;
+    PomCloud.listDirectory(cfg, targetFolder).then(function (res) {
+      state.cloudAllEntries = res.entries;
+      var dateSet = {};
+      res.entries.forEach(function (it) {
+        if (!it.isDir && it.dateKey) dateSet[it.dateKey] = true;
+      });
+      var dates = Object.keys(dateSet).sort().reverse();
+      var filterEl = $('bakCloudDateFilter');
+      if (filterEl) updateDateFilterOptions(filterEl, dates);
+
+      var firstFile = res.entries.find(function (x) { return !x.isDir; });
+      state.selectedCloudBakName = firstFile ? firstFile.name : null;
       renderCloudBackupTable();
-      $('bakCloudStatusText').textContent = list.length ? ('共 ' + list.length + ' 个云端备份（双击任意行可拉取恢复）') : '云端目录暂无备份';
+
+      var fileCnt = res.entries.filter(function (x) { return !x.isDir; }).length;
+      var dirCnt = res.entries.length - fileCnt;
+      $('bakCloudStatusText').textContent = res.entries.length
+        ? ('目录 /' + (res.folder || '') + '：' + fileCnt + ' 个备份' + (dirCnt ? ('、' + dirCnt + ' 个子目录') : '') + '（可选日期筛选或双击恢复）')
+        : ('目录 /' + (res.folder || '') + ' 下暂无备份文件');
     }).catch(function (e) {
-      $('bakCloudStatusText').textContent = '拉取失败';
-      alert('获取云端列表失败：' + e.message);
+      $('bakCloudStatusText').textContent = '读取远端目录失败';
+      alert('获取远端目录失败：' + e.message);
     }).finally(function () {
       $('btnCloudRefresh').disabled = false;
     });
   }
 
   function restoreCloudBackupItem(item) {
-    if (!item) { alert('请先选择一个云端备份'); return; }
+    if (!item || item.isDir) { alert('请先在列表中选择一个具体日期的备份文件（非目录）'); return; }
     var cur = PomDb.getDbSummary();
     if (!confirm('确定从云端备份恢复数据库吗？\n\n文件：' + item.name + '\n时间：' + item.displayTime + '\n大小：' + item.sizeDisplay + '\n\n当前本地库（采购单 ' + cur.poCount + ' 条，出库 ' + cur.obCount + ' 条）将先自动备份到浏览器快照中。')) return;
 
@@ -1491,6 +1569,9 @@
       for (var j = 0; j < allPanels.length; j++) allPanels[j].classList.remove('active');
       btn.classList.add('active');
       $('tab-' + target).classList.add('active');
+      if (target === 'backup' && PomCloud.isConfigured() && !state.cloudAutoLoaded) {
+        loadCloudList();
+      }
     });
 
     // Theme toggle
@@ -1774,7 +1855,16 @@
       PomDb.deleteLocalBackup(item.id).then(refreshLocalBackupTable);
     });
 
-    $('btnCloudRefresh').addEventListener('click', loadCloudList);
+    $('bakLocalDateFilter').addEventListener('change', refreshLocalBackupTable);
+    $('bakCloudDateFilter').addEventListener('change', renderCloudBackupTable);
+    $('btnCloudUpDir').addEventListener('click', function () {
+      var cur = ($('bakCloudFolderBox').value || '').trim().replace(/^\/+|\/+$/g, '');
+      if (!cur) { loadCloudList(''); return; }
+      var parts = cur.split('/').filter(Boolean);
+      parts.pop();
+      loadCloudList(parts.join('/'));
+    });
+    $('btnCloudRefresh').addEventListener('click', function () { loadCloudList(); });
     $('btnCloudUpload').addEventListener('click', function () {
       var cfg = PomCloud.loadConfig();
       if (!PomCloud.isConfigured(cfg)) { openCloudConfigModal(); return; }
@@ -1806,9 +1896,9 @@
     });
     $('btnCloudDelete').addEventListener('click', function () {
       var item = state.cloudBackups.find(function (x) { return x.name === state.selectedCloudBakName; });
-      if (!item) { alert('请先选择一个云端备份'); return; }
+      if (!item || item.isDir) { alert('请先选择一个云端备份文件'); return; }
       if (!confirm('确定永久删除云端备份「' + item.name + '」？')) return;
-      PomCloud.deleteBackup(item).then(loadCloudList).catch(function (e) { alert('删除失败：' + e.message); });
+      PomCloud.deleteBackup(item).then(function () { loadCloudList(); }).catch(function (e) { alert('删除失败：' + e.message); });
     });
   }
 

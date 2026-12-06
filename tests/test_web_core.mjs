@@ -113,8 +113,18 @@ async function run() {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ name: 'main' }));
       } else if (req.method === 'GET' && urlPath === '/repos/u/r/contents/db_backups') {
+        const items = [{ type: 'dir', name: 'archive', path: 'db_backups/archive', sha: 'sha-dir', size: 0 }];
+        for (const [p, buf] of ghFiles.entries()) {
+          if (!p.startsWith('db_backups/') || p.slice('db_backups/'.length).includes('/')) continue;
+          const name = p.split('/').pop();
+          items.push({ type: 'file', name, path: p, sha: 'sha-' + name, size: buf.length });
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(items));
+      } else if (req.method === 'GET' && urlPath === '/repos/u/r/contents/db_backups/archive') {
         const items = [];
         for (const [p, buf] of ghFiles.entries()) {
+          if (!p.startsWith('db_backups/archive/')) continue;
           const name = p.split('/').pop();
           items.push({ type: 'file', name, path: p, sha: 'sha-' + name, size: buf.length });
         }
@@ -160,8 +170,12 @@ async function run() {
     assert.equal(up.poCount, 7);
     assert.equal(up.obCount, 4);
 
+    const dirRes = await PomCloud.listDirectory(cfg, 'db_backups');
+    assert.equal(dirRes.folder, 'db_backups');
+    assert.ok(dirRes.entries.some((x) => x.isDir && x.rawName === 'archive'));
     const list = await PomCloud.listBackups(cfg);
     assert.equal(list.length, 1);
+    assert.match(list[0].dateKey, /^\d{4}-\d{2}-\d{2}$/);
 
     PomDb.deleteAllOutboundRecords();
     assert.equal(PomDb.getDbSummary().obCount, 0);

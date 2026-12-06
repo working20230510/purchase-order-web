@@ -145,16 +145,18 @@
         </div>
 
         <div class="split-2">
-          <div class="card" style="display:flex;flex-direction:column;gap:8px;min-height:280px;">
-            <div style="font-weight:700;">📦 本地文件与浏览器快照（IndexedDB）</div>
+          <div class="card" style="display:flex;flex-direction:column;gap:8px;min-height:300px;">
+            <div style="font-weight:700;">📦 本地备份文件恢复与浏览器快照</div>
             <div class="toolbar">
               <input type="file" id="importDbFileInput" accept=".db,.gz,.db.gz" style="display:none" />
-              <button id="btnSaveBrowserSnap" class="btn purple" type="button">💾 保存浏览器快照</button>
-              <button id="btnImportDbFile" class="btn primary" type="button">📂 打开本地 .db / .db.gz</button>
-              <button id="btnDownloadDbFile" class="btn" type="button">⬇️ 下载 .db</button>
-              <button id="btnDownloadDbGzFile" class="btn" type="button">⬇️ 下载 .db.gz</button>
+              <button id="btnImportDbFile" class="btn primary" type="button">📂 选择本地备份文件 (.db / .db.gz)</button>
+              <button id="btnSaveBrowserSnap" class="btn purple" type="button">💾 保存当前快照</button>
+              <button id="btnDownloadDbFile" class="btn" type="button">⬇️ 导出 .db</button>
+              <button id="btnDownloadDbGzFile" class="btn" type="button">⬇️ 导出 .db.gz</button>
             </div>
             <div class="toolbar">
+              <span>按日期筛选：</span>
+              <select id="bakLocalDateFilter" style="min-width:130px;"><option value="">全部日期</option></select>
               <button id="btnRestoreBrowserSnap" class="btn primary" type="button">⬇️ 恢复选中快照</button>
               <button id="btnDeleteBrowserSnap" class="btn danger" type="button">🗑️ 删除选中</button>
               <span class="spacer"></span>
@@ -163,18 +165,25 @@
             <div class="table-wrap"><table class="grid" id="bakLocalTable"></table></div>
           </div>
 
-          <div class="card" style="display:flex;flex-direction:column;gap:8px;min-height:280px;">
-            <div style="font-weight:700;">☁️ GitHub 私有仓库备份与恢复</div>
+          <div class="card" style="display:flex;flex-direction:column;gap:8px;min-height:300px;">
+            <div style="font-weight:700;">☁️ 远端备份目录浏览与按日期恢复（GitHub 私有仓库）</div>
             <div class="toolbar">
-              <input type="text" id="bakCloudNoteBox" placeholder="备份备注（可选，写入 Git commit）" style="flex:1;min-width:160px;" />
-              <button id="btnCloudUpload" class="btn teal" type="button">☁️ 推送到云端</button>
-              <button id="btnCloudRefresh" class="btn" type="button">🔄 拉取云端列表</button>
+              <span>远端目录：</span>
+              <input type="text" id="bakCloudFolderBox" placeholder="如 db_backups（留空读根目录）" style="flex:1;min-width:130px;" />
+              <button id="btnCloudUpDir" class="btn" type="button">⬆️ 上级</button>
+              <button id="btnCloudRefresh" class="btn primary" type="button">🔄 读取备份目录</button>
             </div>
             <div class="toolbar">
-              <button id="btnCloudRestore" class="btn primary" type="button">⬇️ 拉取并恢复选中</button>
+              <span>按日期筛选：</span>
+              <select id="bakCloudDateFilter" style="min-width:130px;"><option value="">全部日期</option></select>
+              <input type="text" id="bakCloudNoteBox" placeholder="备份备注（可选）" style="flex:1;min-width:120px;" />
+              <button id="btnCloudUpload" class="btn teal" type="button">☁️ 推送到云端</button>
+            </div>
+            <div class="toolbar">
+              <button id="btnCloudRestore" class="btn primary" type="button">⬇️ 恢复选中日期备份</button>
               <button id="btnCloudDelete" class="btn danger" type="button">🗑️ 删除云端备份</button>
               <span class="spacer"></span>
-              <span id="bakCloudStatusText" class="muted">点击「拉取云端列表」查看备份</span>
+              <span id="bakCloudStatusText" class="muted">打开此页签或点击「读取备份目录」浏览远端备份</span>
             </div>
             <div class="table-wrap"><table class="grid" id="bakCloudTable"></table></div>
           </div>

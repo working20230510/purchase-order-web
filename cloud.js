@@ -150,39 +150,72 @@
       });
   }
 
-  function listBackups(cfg) {
+  function parseDateKey(filename) {
+    var m = String(filename || '').match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/);
+    if (!m) return '';
+    return m[1] + '-' + m[2] + '-' + m[3];
+  }
+
+  function listDirectory(cfg, folderOverride) {
     var c = cfg || loadConfig();
     var pr = parseRepo(c.repo);
     if (!c.token) return Promise.reject(new Error('请先在云端设置中填写 GitHub Token'));
-    var folder = String(c.folder || 'db_backups').replace(/^\/+|\/+$/g, '');
-    var url = c.apiBase + '/repos/' + pr.owner + '/' + pr.repo + '/contents/' + quotePath(folder) + '?ref=' + encodeURIComponent(c.branch);
+    var rawFolder = (folderOverride !== undefined && folderOverride !== null) ? folderOverride : c.folder;
+    var folder = String(rawFolder || '').replace(/^\/+|\/+$/g, '');
+    var qPath = quotePath(folder);
+    var pathPart = qPath ? ('/contents/' + qPath) : '/contents';
+    var url = c.apiBase + '/repos/' + pr.owner + '/' + pr.repo + pathPart + '?ref=' + encodeURIComponent(c.branch);
 
     return fetch(url, { headers: headersFor(c.token), cache: 'no-store' })
       .then(function (resp) {
-        if (resp.status === 404) return [];
+        if (resp.status === 404) return { folder: folder, entries: [] };
         return resp.text().then(function (txt) {
           if (!resp.ok) throw ghError(resp.status, txt);
           var arr = JSON.parse(txt);
-          if (!Array.isArray(arr)) return [];
-          var list = [];
+          if (!Array.isArray(arr)) return { folder: folder, entries: [] };
+          var dirs = [];
+          var files = [];
           arr.forEach(function (it) {
-            if (it.type !== 'file') return;
             var name = it.name || '';
-            if (!/\.(db\.gz|db)$/i.test(name)) return;
-            list.push({
-              name: name,
-              remoteId: it.path || name,
-              sha: it.sha || '',
-              size: Number(it.size || 0),
-              sizeDisplay: global.PomDb.formatSize(it.size || 0),
-              displayTime: parseTimestamp(name)
-            });
+            if (it.type === 'dir') {
+              dirs.push({
+                isDir: true,
+                name: '📁 ' + name,
+                rawName: name,
+                remoteId: it.path || name,
+                sha: it.sha || '',
+                size: 0,
+                sizeDisplay: '目录',
+                displayTime: '📁 子目录',
+                dateKey: ''
+              });
+            } else if (it.type === 'file' && /\.(db\.gz|db)$/i.test(name)) {
+              files.push({
+                isDir: false,
+                name: name,
+                rawName: name,
+                remoteId: it.path || name,
+                sha: it.sha || '',
+                size: Number(it.size || 0),
+                sizeDisplay: global.PomDb.formatSize(it.size || 0),
+                displayTime: parseTimestamp(name),
+                dateKey: parseDateKey(name)
+              });
+            }
           });
-          list.sort(function (a, b) { return b.name.localeCompare(a.name); });
-          list.forEach(function (it, i) { it.index = i + 1; });
-          return list;
+          dirs.sort(function (a, b) { return a.rawName.localeCompare(b.rawName); });
+          files.sort(function (a, b) { return b.rawName.localeCompare(a.rawName); });
+          var combined = dirs.concat(files);
+          combined.forEach(function (it, i) { it.index = i + 1; });
+          return { folder: folder, entries: combined };
         });
       });
+  }
+
+  function listBackups(cfg, folderOverride) {
+    return listDirectory(cfg, folderOverride).then(function (res) {
+      return res.entries.filter(function (x) { return !x.isDir; });
+    });
   }
 
   function restoreBackup(item, cfg) {
@@ -289,6 +322,7 @@
     getLastLoadedRemoteName: getLastLoadedRemoteName,
     setLastLoadedRemoteName: setLastLoadedRemoteName,
     testConnection: testConnection,
+    listDirectory: listDirectory,
     listBackups: listBackups,
     restoreBackup: restoreBackup,
     checkNewerCloudBackup: checkNewerCloudBackup,
