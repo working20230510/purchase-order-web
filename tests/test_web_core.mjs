@@ -79,6 +79,9 @@ async function run() {
   PomDb.updatePurchaseOrder(pa1.id, pa1, true);
   assert.equal(PomDb.getUnmatchedOutboundRecords().length, 0);
   assert.equal(PomDb.getOutboundByProduct('PA1_RENAMED', 'SKU_A').length, 2);
+  const orderHits = PomDb.getAllPurchasesWithStock('', '', '', '3579403014746441');
+  assert.equal(orderHits.length, 1);
+  assert.equal(orderHits[0].poNumber, 'PA1_RENAMED');
 
   // 3. Real Excel sample reading + 16-digit text export roundtrip
   const sampleDir = 'D:\\DSH_app\\采购单管理工具\\测试文档';

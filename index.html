@@ -86,11 +86,12 @@
 
       <!-- Tab 4: 数据库编辑 -->
       <section class="tab-panel" id="tab-edit">
-        <div class="banner">✏️ 数据库编辑：支持采购单号 / 商品编号 / 货号叠加筛选。双击任意采购单可预览详情与名下出库流水，改单号时支持一键级联更新关联出库单。</div>
+        <div class="banner">✏️ 数据库编辑：支持采购单号 / 商品编号 / 货号 / 订单号叠加筛选。双击任意采购单可预览详情与名下出库流水，改单号时支持一键级联更新关联出库单。</div>
         <div class="toolbar">
-          <input type="text" id="editFilterPo" placeholder="采购单号" style="width:150px;" />
-          <input type="text" id="editFilterSku" placeholder="商品编号" style="width:150px;" />
-          <input type="text" id="editFilterSn" placeholder="货号" style="width:140px;" />
+          <input type="text" id="editFilterPo" placeholder="采购单号" style="width:140px;" />
+          <input type="text" id="editFilterSku" placeholder="商品编号" style="width:140px;" />
+          <input type="text" id="editFilterSn" placeholder="货号" style="width:130px;" />
+          <input type="text" id="editFilterOrderNo" placeholder="订单号" style="width:155px;" />
           <button id="btnClearEditFilter" class="btn" type="button">🔄 清空筛选</button>
           <span class="spacer"></span>
           <button id="btnPreviewSelectedPo" class="btn primary" type="button">✏️ 预览 / 编辑选中</button>

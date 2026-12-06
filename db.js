@@ -516,7 +516,7 @@
     };
   }
 
-  function getAllPurchasesWithStock(poFilter, skuFilter, snFilter) {
+  function getAllPurchasesWithStock(poFilter, skuFilter, snFilter, orderFilter) {
     var sql = [
       "SELECT po.id, po.unique_key, po.采购单号, po.商品编号, po.商品名称, po.配送中心,",
       "       po.实收数量, po.采购价格, po.成本, po.订购时间, po.入库时间, po.货号, po.updated_at,",
@@ -530,6 +530,16 @@
     var pf = (poFilter || '').trim().toLowerCase();
     var sf = (skuFilter || '').trim().toLowerCase();
     var nf = (snFilter || '').trim().toLowerCase();
+    var of = (orderFilter || '').trim().toLowerCase();
+    var orderMatchedKeys = null;
+    if (of) {
+      orderMatchedKeys = {};
+      queryAll("SELECT 采购单号, 商品编号, 订单号 FROM outbound_records WHERE 订单号 IS NOT NULL AND 订单号 <> ''").forEach(function (orow) {
+        if (cleanStr(orow['订单号']).toLowerCase().indexOf(of) >= 0) {
+          orderMatchedKeys[cleanStr(orow['采购单号']) + '|' + cleanStr(orow['商品编号'])] = true;
+        }
+      });
+    }
     var list = [];
     var idx = 1;
     queryAll(sql).forEach(function (r) {
@@ -537,6 +547,7 @@
       if (pf && item.poNumber.toLowerCase().indexOf(pf) < 0) return;
       if (sf && item.sku.toLowerCase().indexOf(sf) < 0) return;
       if (nf && item.sn.toLowerCase().indexOf(nf) < 0) return;
+      if (orderMatchedKeys && !orderMatchedKeys[item.poNumber + '|' + item.sku]) return;
       item.rowIndex = idx++;
       list.push(item);
     });

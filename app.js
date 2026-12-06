@@ -1316,7 +1316,8 @@
     state.editRows = PomDb.getAllPurchasesWithStock(
       $('editFilterPo').value,
       $('editFilterSku').value,
-      $('editFilterSn').value
+      $('editFilterSn').value,
+      $('editFilterOrderNo').value
     );
     $('editCountLabel').textContent = '共 ' + state.editRows.length + ' 条采购单记录';
     renderGrid($('editTable'), [
@@ -1755,13 +1756,14 @@
     });
 
     // Tab 4: Edit
-    ['editFilterPo', 'editFilterSku', 'editFilterSn'].forEach(function (id) {
+    ['editFilterPo', 'editFilterSku', 'editFilterSn', 'editFilterOrderNo'].forEach(function (id) {
       $(id).addEventListener('input', debounce(refreshEditTab, 200));
     });
     $('btnClearEditFilter').addEventListener('click', function () {
       $('editFilterPo').value = '';
       $('editFilterSku').value = '';
       $('editFilterSn').value = '';
+      $('editFilterOrderNo').value = '';
       refreshEditTab();
     });
     $('btnPreviewSelectedPo').addEventListener('click', function () {
