@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>采购单管理工具 v2.8.0 · GitHub 网页版</title>
+  <link rel="icon" type="image/png" href="app_icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="app_icon.png" alt="Logo" />
+        <span>采购单管理工具 · 网页版 (v2.8.0)</span>
+      </div>
+      <div class="topbar-right">
+        <span id="cloudStatusPill" class="pill">☁️ 未配置 GitHub 云端</span>
+        <span id="dbStatusPill" class="pill ok">正在初始化浏览器 SQLite...</span>
+        <button id="btnQuickSync" class="btn teal" type="button">☁️ 云端同步</button>
+        <button id="btnCloudConfigTop" class="btn" type="button">⚙️ GitHub 设置</button>
+        <button id="btnThemeToggle" class="btn" type="button">🌗 主题</button>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabNav">
+      <button class="tab-btn active" data-tab="import">📥 导入采购单</button>
+      <button class="tab-btn" data-tab="recon">📄 对账匹配</button>
+      <button class="tab-btn" data-tab="outbound">📤 出库管理</button>
+      <button class="tab-btn" data-tab="edit">✏️ 数据库编辑</button>
+      <button class="tab-btn" data-tab="product">📦 商品管理</button>
+      <button class="tab-btn" data-tab="unmatched">📋 未匹配商品</button>
+      <button class="tab-btn" data-tab="backup">💾 备份与恢复</button>
+      <button class="tab-btn" data-tab="help">📖 使用说明</button>
+    </nav>
+
+    <main class="main-content">
+      <!-- Tab 1: 导入采购单 -->
+      <section class="tab-panel active" id="tab-import">
+        <div class="banner">📥 导入采购单：选择 .xlsx / .xls 文件自动识别列并预览。双击<strong>表头</strong>可重设列映射；双击<strong>数据行</strong>可预览完整字段并点击「编辑」修正。</div>
+        <div class="toolbar">
+          <input type="file" id="importFileInput" accept=".xlsx,.xls" style="display:none" />
+          <button id="btnSelectImport" class="btn primary" type="button">📂 选择采购单 Excel</button>
+          <span id="importFileLabel" class="muted">未选择文件</span>
+          <span class="spacer"></span>
+          <button id="btnConfirmImport" class="btn success" type="button">✅ 确认导入到数据库</button>
+        </div>
+        <div id="importMapInfo" class="muted"></div>
+        <div class="table-wrap"><table class="grid" id="importTable"></table></div>
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:6px;">导入结果</div>
+          <textarea id="importResultLog" rows="4" readonly style="width:100%;">尚未导入数据</textarea>
+        </div>
+      </section>
+
+      <!-- Tab 2: 对账匹配 -->
+      <section class="tab-panel" id="tab-recon">
+        <div class="banner">📄 对账匹配：上传对账单后按「采购单号 + 商品编码」自动反查成本与货号。双击任意行可预览/编辑并勾选回写采购单主库。</div>
+        <div class="toolbar">
+          <input type="file" id="reconFileInput" accept=".xlsx,.xls" style="display:none" />
+          <button id="btnSelectRecon" class="btn primary" type="button">📂 选择对账单据并匹配</button>
+          <span id="reconInfoLabel" class="muted">请选择对账单据 Excel 文件</span>
+          <span class="spacer"></span>
+          <button id="btnExportRecon" class="btn teal" type="button">⬇️ 导出匹配结果（文本防失真）</button>
+        </div>
+        <div class="table-wrap"><table class="grid" id="reconTable"></table></div>
+        <div id="reconCountLabel" class="muted">暂无对账数据</div>
+      </section>
+
+      <!-- Tab 3: 出库管理 -->
+      <section class="tab-panel" id="tab-outbound">
+        <div class="banner">📤 出库管理：查看全部出库明细。双击任意出库记录可预览关联采购单与库存并点击「编辑」，保存后自动同步库存与未匹配表。</div>
+        <div class="toolbar">
+          <button id="btnRefreshOutbound" class="btn success" type="button">🔄 刷新</button>
+          <button id="btnCreateOutbound" class="btn orange" type="button">📝 创建出库单</button>
+          <button id="btnDeleteOutbound" class="btn danger" type="button">🗑️ 删除选中</button>
+          <button id="btnExportOutbound" class="btn primary" type="button">⬇️ 导出全部</button>
+          <button id="btnJumpUnmatched" class="btn" type="button">📋 未匹配商品</button>
+          <span class="spacer"></span>
+          <input type="text" id="outboundSearchBox" placeholder="🔍 搜索采购单号 / 商品编号 / 名称 / 订单号" style="width:280px;" />
+        </div>
+        <div id="outboundInfoLabel" class="muted"></div>
+        <div class="table-wrap"><table class="grid" id="outboundTable"></table></div>
+      </section>
+
+      <!-- Tab 4: 数据库编辑 -->
+      <section class="tab-panel" id="tab-edit">
+        <div class="banner">✏️ 数据库编辑：支持采购单号 / 商品编号 / 货号叠加筛选。双击任意采购单可预览详情与名下出库流水，改单号时支持一键级联更新关联出库单。</div>
+        <div class="toolbar">
+          <input type="text" id="editFilterPo" placeholder="采购单号" style="width:150px;" />
+          <input type="text" id="editFilterSku" placeholder="商品编号" style="width:150px;" />
+          <input type="text" id="editFilterSn" placeholder="货号" style="width:140px;" />
+          <button id="btnClearEditFilter" class="btn" type="button">🔄 清空筛选</button>
+          <span class="spacer"></span>
+          <button id="btnPreviewSelectedPo" class="btn primary" type="button">✏️ 预览 / 编辑选中</button>
+          <button id="btnDeleteSelectedPo" class="btn danger" type="button">🗑️ 删除选中</button>
+          <button id="btnExportAllPo" class="btn" type="button">⬇️ 导出全部</button>
+        </div>
+        <div class="table-wrap"><table class="grid" id="editTable"></table></div>
+        <div id="editCountLabel" class="muted">共 0 条采购单记录</div>
+      </section>
+
+      <!-- Tab 5: 商品管理 -->
+      <section class="tab-panel" id="tab-product">
+        <div class="banner">📦 商品管理（按「商品编号 + 配送中心」汇总库存）：双击商品行打开详情预览，可直接编辑品名/货号或双击明细继续修改并实时重算库存。</div>
+        <div class="toolbar">
+          <input type="text" id="productSearchBox" placeholder="🔍 搜索商品编号 / 商品名称 / 货号" style="width:260px;" />
+          <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="productNegOnly" /> 仅看负库存
+          </label>
+          <button id="btnRefreshProduct" class="btn primary" type="button">🔄 刷新</button>
+          <span class="spacer"></span>
+          <span id="productCountLabel" class="muted">共 0 个商品</span>
+        </div>
+        <div class="table-wrap"><table class="grid" id="productTable"></table></div>
+      </section>
+
+      <!-- Tab 6: 未匹配商品 -->
+      <section class="tab-panel" id="tab-unmatched">
+        <div class="banner warn">📋 未匹配商品：出库记录中无对应采购单的记录。双击任意行可查看同 SKU 候选采购单并一键修复，匹配成功后自动移出并重算库存。</div>
+        <div class="toolbar">
+          <input type="text" id="unmatchedSearchBox" placeholder="🔍 搜索采购单号 / 商品编号 / 名称 / 订单号" style="width:280px;" />
+          <button id="btnFixSelectedUnmatched" class="btn primary" type="button">✏️ 预览 / 匹配修复选中</button>
+          <button id="btnDeleteUnmatched" class="btn danger" type="button">🗑️ 删除选中</button>
+          <button id="btnExportUnmatched" class="btn" type="button">⬇️ 导出 Excel</button>
+          <button id="btnClearAllOutbound" class="btn danger" type="button">🧹 清空全部出库</button>
+          <span class="spacer"></span>
+          <span id="unmatchedCountLabel" class="muted">共 0 条未匹配商品</span>
+        </div>
+        <div class="table-wrap"><table class="grid" id="unmatchedTable"></table></div>
+      </section>
+
+      <!-- Tab 7: 备份与恢复（独立模块） -->
+      <section class="tab-panel" id="tab-backup">
+        <div class="banner">💾 备份与恢复中心：独立管理本地数据库文件（导入/导出 `.db` 或 `.db.gz`、浏览器快照）与 GitHub 私有仓库云端同步。所有凭证仅保存在您当前浏览器的 localStorage 中。</div>
+        <div class="card toolbar">
+          <div>
+            <div id="bakDbSummaryText" style="font-weight:700;">当前数据库：采购单 0 条 | 出库 0 条</div>
+            <div id="bakCloudSummaryText" class="muted" style="margin-top:4px;">当前 GitHub 云端：尚未配置</div>
+          </div>
+          <span class="spacer"></span>
+          <button id="btnBakCloudConfig" class="btn primary" type="button">⚙️ GitHub 云端设置</button>
+          <button id="btnBakTestCloud" class="btn teal" type="button">🔌 测试连接</button>
+          <button id="btnExportAllDbExcel" class="btn" type="button">⬇️ 导出全库 Excel</button>
+        </div>
+
+        <div class="split-2">
+          <div class="card" style="display:flex;flex-direction:column;gap:8px;min-height:280px;">
+            <div style="font-weight:700;">📦 本地文件与浏览器快照（IndexedDB）</div>
+            <div class="toolbar">
+              <input type="file" id="importDbFileInput" accept=".db,.gz,.db.gz" style="display:none" />
+              <button id="btnSaveBrowserSnap" class="btn purple" type="button">💾 保存浏览器快照</button>
+              <button id="btnImportDbFile" class="btn primary" type="button">📂 打开本地 .db / .db.gz</button>
+              <button id="btnDownloadDbFile" class="btn" type="button">⬇️ 下载 .db</button>
+              <button id="btnDownloadDbGzFile" class="btn" type="button">⬇️ 下载 .db.gz</button>
+            </div>
+            <div class="toolbar">
+              <button id="btnRestoreBrowserSnap" class="btn primary" type="button">⬇️ 恢复选中快照</button>
+              <button id="btnDeleteBrowserSnap" class="btn danger" type="button">🗑️ 删除选中</button>
+              <span class="spacer"></span>
+              <span id="bakLocalCountLabel" class="muted">0 个快照</span>
+            </div>
+            <div class="table-wrap"><table class="grid" id="bakLocalTable"></table></div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:8px;min-height:280px;">
+            <div style="font-weight:700;">☁️ GitHub 私有仓库备份与恢复</div>
+            <div class="toolbar">
+              <input type="text" id="bakCloudNoteBox" placeholder="备份备注（可选，写入 Git commit）" style="flex:1;min-width:160px;" />
+              <button id="btnCloudUpload" class="btn teal" type="button">☁️ 推送到云端</button>
+              <button id="btnCloudRefresh" class="btn" type="button">🔄 拉取云端列表</button>
+            </div>
+            <div class="toolbar">
+              <button id="btnCloudRestore" class="btn primary" type="button">⬇️ 拉取并恢复选中</button>
+              <button id="btnCloudDelete" class="btn danger" type="button">🗑️ 删除云端备份</button>
+              <span class="spacer"></span>
+              <span id="bakCloudStatusText" class="muted">点击「拉取云端列表」查看备份</span>
+            </div>
+            <div class="table-wrap"><table class="grid" id="bakCloudTable"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 8: 使用说明 -->
+      <section class="tab-panel" id="tab-help">
+        <div class="card" style="overflow:auto;flex:1;">
+          <pre class="help-pre">采购单管理工具 v2.8.0 · GitHub Pages 网页版
+================================================================
+
+【工作原理与数据安全】
+  1. 本网页为纯静态前端，直接运行在您的浏览器内（SQLite WASM + SheetJS），无后台服务器中转您的业务数据。
+  2. GitHub Token 仅保存在当前设备浏览器的 localStorage 中；页面源码不含任何密钥，可安全托管于 GitHub Pages。
+  3. 当前编辑中的数据库会自动持久化在浏览器 IndexedDB 中，刷新页面不会丢失。
+  4. 网页端与 Windows 桌面版（Python 版 / 原生 WPF 版）100% 共用同一份 `purchase_orders_*.db.gz` 云端格式。
+
+【桌面端 ↔ 网页端协同流程（避免并发覆盖）】
+  · 推荐顺序：打开网页 → 在「💾 备份与恢复」点击「拉取云端列表 → 恢复最新」→ 查询/修改 → 点击「推送到云端」→ 回电脑端从云端恢复。
+  · 若在您编辑期间 GitHub 云端产生了更新的快照，推送前系统会主动弹出覆盖提醒。
+
+【全模块统一交互：双击预览 → 点击编辑 → 关联更新】
+  · 导入采购单：双击数据行预览（并对比库内原值），点击「编辑」修正；双击表头换列映射。
+  · 对账匹配：双击行预览与编辑，并支持同步回写成本/货号到采购单主库。
+  · 出库管理：双击出库记录预览关联采购单及库存，编辑保存后联动更新库存与未匹配列表。
+  · 数据库编辑：双击采购单预览及查看关联出库，改单号时可一键级联同步名下出库记录。
+  · 商品管理：双击商品查看各配送中心明细（绿采购/红出库），可直接修改品名/货号或双击明细编辑。
+  · 未匹配商品：双击记录自动推荐同 SKU 候选采购单，一键填入修复后自动移出并重算库存。</pre>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="statusMessage">就绪</span>
+      <span id="statusStats">采购单: 0 条 | 出库: 0 条</span>
+    </footer>
+  </div>
+
+  <!-- 通用弹窗容器 -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal" id="modalBox">
+      <div class="modal-header">
+        <span id="modalTitle">标题</span>
+        <button class="btn" id="modalCloseX" type="button">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <script src="vendor/sql-wasm.js"></script>
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="md5.js"></script>
+  <script src="db.js"></script>
+  <script src="excel.js"></script>
+  <script src="cloud.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
