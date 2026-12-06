@@ -1624,6 +1624,22 @@
       $('importFileInput').value = '';
     });
 
+    $('btnExportImport').addEventListener('click', function () {
+      if (!state.importRows.length) { alert('请先选择并预览采购单 Excel'); return; }
+      var cols = ['采购单号', '商品编号', '商品名称', '配送中心', '实收数量', '采购价格', '成本', '订购时间', '入库时间', '货号'];
+      var rows = state.importRows.map(function (r) {
+        return {
+          采购单号: r.poNumber, 商品编号: r.sku, 商品名称: r.productName, 配送中心: r.center,
+          实收数量: r.receivedQty, 采购价格: r.purchasePrice, 成本: r.cost,
+          订购时间: r.orderTime, 入库时间: r.inboundTime, 货号: r.sn
+        };
+      });
+      PomExcel.triggerDownload(
+        PomExcel.writeExcelBytes(cols, rows, ['实收数量', '采购价格', '成本']),
+        '导入采购单预览_' + PomDb.nowStamp() + '.xlsx'
+      );
+    });
+
     $('btnConfirmImport').addEventListener('click', function () {
       if (!state.importRows.length) { alert('请先选择并预览采购单 Excel'); return; }
       if (!confirm('即将导入 ' + state.importRows.length + ' 条采购单到数据库，确认继续？')) return;
@@ -1781,6 +1797,22 @@
     $('productSearchBox').addEventListener('input', debounce(refreshProductTab, 200));
     $('productNegOnly').addEventListener('change', refreshProductTab);
     $('btnRefreshProduct').addEventListener('click', refreshProductTab);
+    $('btnExportProduct').addEventListener('click', function () {
+      if (!state.productRows || !state.productRows.length) { alert('暂无商品库存数据可导出'); return; }
+      var centers = state.productCenters || [];
+      var cols = ['商品编号', '商品名称', '货号'].concat(centers).concat(['合计']);
+      var numCols = centers.concat(['合计']);
+      var rows = state.productRows.map(function (r) {
+        var obj = { 商品编号: r.sku, 商品名称: r.productName, 货号: r.sn };
+        centers.forEach(function (c) { obj[c] = r.centerStocks[c] || 0; });
+        obj['合计'] = r.totalStock;
+        return obj;
+      });
+      PomExcel.triggerDownload(
+        PomExcel.writeExcelBytes(cols, rows, numCols),
+        '商品库存汇总_' + PomDb.nowStamp() + '.xlsx'
+      );
+    });
 
     // Tab 6: Unmatched
     $('unmatchedSearchBox').addEventListener('input', debounce(refreshUnmatchedTab, 200));
