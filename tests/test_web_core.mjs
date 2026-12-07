@@ -101,6 +101,15 @@ async function run() {
   const parsedBack = PomExcel.readExcelArrayBuffer(xlsxOut);
   assert.equal(parsedBack.rows[0]['订单号'], '3579403014746441');
 
+  const zipOut = PomExcel.createZipBytes([
+    { name: '全部采购单_test.xlsx', bytes: xlsxOut },
+    { name: '全部出库单_test.xlsx', bytes: xlsxOut }
+  ]);
+  assert.equal(zipOut[0], 0x50);
+  assert.equal(zipOut[1], 0x4b);
+  assert.ok(Buffer.from(zipOut).includes(Buffer.from('全部采购单_test.xlsx', 'utf8')));
+  assert.ok(Buffer.from(zipOut).includes(Buffer.from('全部出库单_test.xlsx', 'utf8')));
+
   // 4. Mock GitHub REST API cloud sync end-to-end
   const ghFiles = new Map();
   const server = http.createServer((req, res) => {

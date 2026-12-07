@@ -1787,14 +1787,18 @@
       var cnt = PomDb.batchDeleteOutboundRecords(ids);
       alert('已删除 ' + cnt + ' 条出库记录');
     });
+    function buildOutboundExportBytes(allOb) {
+      var cols = ['采购单号', '商品编号', '商品名称', '出库数量', '单据日期', '单据号', '订单号', '匹配'];
+      var rows = allOb.map(function (r) {
+        return { 采购单号: r.poNumber, 商品编号: r.sku, 商品名称: r.productName, 出库数量: r.outboundQty, 单据日期: r.docDate, 单据号: r.docNo, 订单号: r.orderNo, 匹配: r.matchStatus };
+      });
+      return PomExcel.writeExcelBytes(cols, rows, ['出库数量']);
+    }
+
     $('btnExportOutbound').addEventListener('click', function () {
       var all = PomDb.getAllOutboundRecords('');
       if (!all.length) { alert('暂无出库记录'); return; }
-      var cols = ['采购单号', '商品编号', '商品名称', '出库数量', '单据日期', '单据号', '订单号', '匹配'];
-      var rows = all.map(function (r) {
-        return { 采购单号: r.poNumber, 商品编号: r.sku, 商品名称: r.productName, 出库数量: r.outboundQty, 单据日期: r.docDate, 单据号: r.docNo, 订单号: r.orderNo, 匹配: r.matchStatus };
-      });
-      PomExcel.triggerDownload(PomExcel.writeExcelBytes(cols, rows, ['出库数量']), '全部出库记录_' + PomDb.nowStamp() + '.xlsx');
+      PomExcel.triggerDownload(buildOutboundExportBytes(all), '全部出库记录_' + PomDb.nowStamp() + '.xlsx');
     });
 
     // Tab 4: Edit
@@ -1822,20 +1826,40 @@
       alert('已删除 ' + cnt + ' 条采购单');
     });
 
-    function exportAllPo() {
-      var all = PomDb.getAllPurchasesWithStock();
-      if (!all.length) { alert('数据库为空'); return; }
+    function buildPurchaseExportBytes(allPo) {
       var cols = ['id', '采购单号', '商品编号', '商品名称', '配送中心', '实收数量', '采购价格', '成本', '订购时间', '入库时间', '货号'];
-      var rows = all.map(function (r) {
+      var rows = allPo.map(function (r) {
         return {
           id: r.id, 采购单号: r.poNumber, 商品编号: r.sku, 商品名称: r.productName, 配送中心: r.center,
           实收数量: r.receivedQty, 采购价格: r.purchasePrice, 成本: r.cost, 订购时间: r.orderTime, 入库时间: r.inboundTime, 货号: r.sn
         };
       });
-      PomExcel.triggerDownload(PomExcel.writeExcelBytes(cols, rows, ['id', '实收数量', '采购价格', '成本']), '数据库导出_' + PomDb.nowStamp() + '.xlsx');
+      return PomExcel.writeExcelBytes(cols, rows, ['id', '实收数量', '采购价格', '成本']);
     }
+
+    function exportAllPo() {
+      var all = PomDb.getAllPurchasesWithStock();
+      if (!all.length) { alert('数据库为空'); return; }
+      PomExcel.triggerDownload(buildPurchaseExportBytes(all), '数据库导出_' + PomDb.nowStamp() + '.xlsx');
+    }
+
+    function exportAllDbZip() {
+      var allPo = PomDb.getAllPurchasesWithStock();
+      var allOb = PomDb.getAllOutboundRecords('');
+      if (!allPo.length && !allOb.length) { alert('当前采购单与出库单均为空，无法导出'); return; }
+      var stamp = PomDb.nowStamp();
+      var poBytes = buildPurchaseExportBytes(allPo);
+      var obBytes = buildOutboundExportBytes(allOb);
+      var zipBytes = PomExcel.createZipBytes([
+        { name: '全部采购单_' + stamp + '.xlsx', bytes: poBytes },
+        { name: '全部出库单_' + stamp + '.xlsx', bytes: obBytes }
+      ]);
+      PomExcel.triggerDownload(zipBytes, '全库Excel导出_' + stamp + '.zip', 'application/zip');
+      setStatus('已打包导出全库 Excel（采购单 ' + allPo.length + ' 条 + 出库单 ' + allOb.length + ' 条）');
+    }
+
     $('btnExportAllPo').addEventListener('click', exportAllPo);
-    $('btnExportAllDbExcel').addEventListener('click', exportAllPo);
+    $('btnExportAllDbExcel').addEventListener('click', exportAllDbZip);
 
     // Tab 5: Product
     $('productSearchBox').addEventListener('input', debounce(refreshProductTab, 200));
