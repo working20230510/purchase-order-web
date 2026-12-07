@@ -641,43 +641,85 @@
         cascadeChk._label = lbl;
       }
 
-      body.appendChild(el('div', '', '关联出库明细（共 ' + linkedObs.length + ' 条 | 出库总量 ' + row.outboundTotal + ' | 在库 ' + row.stockQty + '，双击可预览/编辑出库单）：'));
+      var relBar = el('div', 'toolbar');
+      relBar.style.marginTop = '6px';
+      relBar.style.marginBottom = '4px';
+      var relTitle = el('span', '', '关联出入库明细（入库 ' + row.receivedQty + ' | 出库 ' + row.outboundTotal + ' | 在库 ' + row.stockQty + ' | 共 ' + linkedObs.length + ' 条出库，双击可预览/编辑）：');
+      var relSpacer = el('span', 'spacer', '');
+      var btnDelLinked = el('button', 'btn danger', '🗑️ 删除选中关联记录');
+      relBar.appendChild(relTitle);
+      relBar.appendChild(relSpacer);
+      relBar.appendChild(btnDelLinked);
+      body.appendChild(relBar);
+
       var wrap = el('div', 'table-wrap');
       wrap.style.maxHeight = '190px';
       var tbl = el('table', 'grid');
       wrap.appendChild(tbl);
       body.appendChild(wrap);
 
-      renderGrid(tbl, [
-        { key: 'rowIndex', label: '#', cls: 'center', width: 42 },
-        { key: 'outboundQty', label: '出库数量', cls: 'num', width: 75 },
-        { key: 'docDate', label: '单据日期', width: 110 },
-        { key: 'docNo', label: '单据号', width: 110 },
-        { key: 'orderNo', label: '订单号', width: 140 },
-        { key: 'productName', label: '商品名称', width: 180 }
-      ], linkedObs, {
-        emptyText: '暂无关联出库记录',
-        onRowDblClick: function (ob) {
-          openOutboundPreviewModal(ob.id, false, function () {
-            if (onAfterSave) onAfterSave();
-            openPurchasePreviewModal(purchaseId, onAfterSave);
-          });
+      function renderLinkedObs() {
+        renderGrid(tbl, [
+          { key: 'rowIndex', label: '#', cls: 'center', width: 42 },
+          { key: 'outboundQty', label: '出库数量', cls: 'num', width: 75 },
+          { key: 'docDate', label: '单据日期', width: 110 },
+          { key: 'docNo', label: '单据号', width: 110 },
+          { key: 'orderNo', label: '订单号', width: 140 },
+          { key: 'productName', label: '商品名称', width: 180 }
+        ], linkedObs, {
+          hasCheckbox: true,
+          emptyText: '暂无关联出库记录',
+          onRowDblClick: function (ob) {
+            openOutboundPreviewModal(ob.id, false, function () {
+              if (onAfterSave) onAfterSave();
+              openPurchasePreviewModal(purchaseId, onAfterSave);
+            });
+          }
+        });
+      }
+      renderLinkedObs();
+
+      btnDelLinked.addEventListener('click', function () {
+        var ids = linkedObs.filter(function (x) { return x._checked; }).map(function (x) { return x.id; });
+        if (!ids.length && tbl._selectedRow) ids.push(tbl._selectedRow.id);
+        if (!ids.length) { alert('请先勾选或选中要删除的关联出库记录'); return; }
+        if (!confirm('确定永久删除选中的 ' + ids.length + ' 条关联出库记录吗？删除后将自动重算当前采购单在库库存。')) return;
+        PomDb.batchDeleteOutboundRecords(ids);
+        var refreshed = PomDb.getPurchaseOrderById(purchaseId);
+        linkedObs = refreshed ? PomDb.getOutboundByProduct(refreshed.poNumber, refreshed.sku) : [];
+        if (refreshed) {
+          var stDef = defs.find(function (d) { return d.key === 'stockQty'; });
+          if (stDef && stDef._input) stDef._input.value = refreshed.stockQty;
+          relTitle.textContent = '关联出入库明细（入库 ' + refreshed.receivedQty + ' | 出库 ' + refreshed.outboundTotal + ' | 在库 ' + refreshed.stockQty + ' | 共 ' + linkedObs.length + ' 条出库，双击可预览/编辑）：';
         }
+        renderLinkedObs();
+        if (onAfterSave) onAfterSave();
+        setStatus('已删除 ' + ids.length + ' 条关联出库记录');
       });
     }, function (footer) {
       var left = el('div', 'toolbar');
       var btnEdit = el('button', 'btn primary', '✏️ 编辑');
       var btnSave = el('button', 'btn success', '💾 保存并同步关联数据');
       var btnCancel = el('button', 'btn', '取消编辑');
+      var btnDelSelf = el('button', 'btn danger', '🗑️ 删除本采购单');
       btnSave.style.display = 'none';
       btnCancel.style.display = 'none';
       left.appendChild(btnEdit);
       left.appendChild(btnSave);
       left.appendChild(btnCancel);
+      left.appendChild(btnDelSelf);
       var btnClose = el('button', 'btn', '关闭');
       btnClose.addEventListener('click', closeModal);
       footer.appendChild(left);
       footer.appendChild(btnClose);
+
+      btnDelSelf.addEventListener('click', function () {
+        if (!confirm('确定永久删除当前采购单（入库记录）「' + row.poNumber + ' / ' + row.sku + '」吗？（关联出库记录将自动转入未匹配列表）')) return;
+        PomDb.batchDeletePurchaseOrders([row.id]);
+        closeModal();
+        if (onAfterSave) onAfterSave();
+        setStatus('已删除采购单 ' + row.poNumber);
+      });
 
       btnEdit.addEventListener('click', function () {
         toggleFieldInputs(defs, true);
