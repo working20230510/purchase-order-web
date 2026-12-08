@@ -101,6 +101,33 @@ async function run() {
   const parsedBack = PomExcel.readExcelArrayBuffer(xlsxOut);
   assert.equal(parsedBack.rows[0]['订单号'], '3579403014746441');
 
+  // Style-preserving reconciliation export check (custom fill #FFFFFF00 on A2)
+  const pkgStyled = XLSX.CFB.read(new Uint8Array(xlsxOut), { type: 'array' });
+  const stEnt = XLSX.CFB.find(pkgStyled, '/xl/styles.xml');
+  stEnt.content = new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Microsoft YaHei UI"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/></cellXfs></styleSheet>');
+  stEnt.size = stEnt.content.length;
+  const shEnt = XLSX.CFB.find(pkgStyled, '/xl/worksheets/sheet1.xml');
+  const shStr = new TextDecoder().decode(new Uint8Array(shEnt.content)).replace('r="A2"', 'r="A2" s="1"');
+  shEnt.content = new TextEncoder().encode(shStr);
+  shEnt.size = shEnt.content.length;
+  const styledBuf = new Uint8Array(XLSX.CFB.write(pkgStyled, { fileType: 'zip', type: 'array' }));
+  const styledTbl = PomExcel.readExcelArrayBuffer(styledBuf.buffer.slice(styledBuf.byteOffset, styledBuf.byteOffset + styledBuf.byteLength));
+  const styledOut = PomExcel.exportReconciliationBytes(styledTbl, styledTbl.columns, [{
+    excelRow: styledTbl.dataExcelRows[0],
+    cells: Object.assign({}, styledTbl.rows[0]),
+    origCells: Object.assign({}, styledTbl.rows[0]),
+    matchedCost: '99.5',
+    matchedSn: 'SN-WEB-STYLE'
+  }]);
+  const pkgOut = XLSX.CFB.read(new Uint8Array(styledOut), { type: 'array' });
+  const outStyles = new TextDecoder().decode(new Uint8Array(XLSX.CFB.find(pkgOut, '/xl/styles.xml').content));
+  const outSheet = new TextDecoder().decode(new Uint8Array(XLSX.CFB.find(pkgOut, '/xl/worksheets/sheet1.xml').content));
+  assert.ok(outStyles.includes('FFFFFF00'));
+  assert.ok(outSheet.includes('r="A2" s="1"'));
+  const styledBack = PomExcel.readExcelArrayBuffer(styledOut.buffer.slice(styledOut.byteOffset, styledOut.byteOffset + styledOut.byteLength));
+  assert.equal(styledBack.rows[0]['成本'], '99.5');
+  assert.equal(styledBack.rows[0]['货号'], 'SN-WEB-STYLE');
+
   const zipOut = PomExcel.createZipBytes([
     { name: '全部采购单_test.xlsx', bytes: xlsxOut },
     { name: '全部出库单_test.xlsx', bytes: xlsxOut }

@@ -6,6 +6,7 @@
     importColMap: {},
     importRows: [],
     reconBaseCols: [],
+    reconSourceTable: null,
     reconPoCol: null,
     reconSkuCol: null,
     reconRows: [],
@@ -1721,6 +1722,7 @@
             state.reconPoCol = poCol;
             state.reconSkuCol = skuCol;
             state.reconBaseCols = table.columns.slice();
+            state.reconSourceTable = table;
             var lookup = PomDb.buildLookupDict();
             state.reconRows = table.rows.map(function (src, i) {
               var po = PomDb.cleanStr(src[poCol]);
@@ -1728,9 +1730,11 @@
               var info = (po && sku) ? lookup[po + '|' + sku] : null;
               return {
                 rowIndex: i + 1,
+                excelRow: (table.dataExcelRows && i < table.dataExcelRows.length) ? table.dataExcelRows[i] : 0,
                 poNumber: po,
                 sku: sku,
                 cells: Object.assign({}, src),
+                origCells: Object.assign({}, src),
                 matchedCost: info ? String(info.cost) : '',
                 matchedSn: info ? info.sn : '',
                 isMatched: !!info
@@ -1758,19 +1762,7 @@
 
     $('btnExportRecon').addEventListener('click', function () {
       if (!state.reconRows.length) { alert('没有可导出的对账结果'); return; }
-      var cols = state.reconBaseCols.slice();
-      if (cols.indexOf('成本') < 0) cols.push('成本');
-      if (cols.indexOf('货号') < 0) cols.push('货号');
-      var rows = state.reconRows.map(function (r) {
-        var obj = {};
-        cols.forEach(function (c) {
-          if (c === '成本') obj[c] = r.matchedCost;
-          else if (c === '货号') obj[c] = r.matchedSn;
-          else obj[c] = r.cells[c] || '';
-        });
-        return obj;
-      });
-      var bytes = PomExcel.writeExcelBytes(cols, rows, ['成本']);
+      var bytes = PomExcel.exportReconciliationBytes(state.reconSourceTable, state.reconBaseCols, state.reconRows);
       PomExcel.triggerDownload(bytes, '对账匹配结果_' + PomDb.nowStamp() + '.xlsx');
     });
 
